@@ -116,44 +116,46 @@ export async function downloadVoucherPdf(v: VoucherData, b: VoucherBranding) {
       y += boxH + 4;
     }
 
-    // Itemised salary breakdown (earnings +, deductions −, net)
+    // Itemised salary breakdown, padded with ruled empty rows to a fixed height
     if (v.lines && v.lines.length) {
+      const SLOTS = 9;
       const tw = W - 2 * M;
-      const rh = 4.1;
+      const rh = 4;
       const xAmt = M + tw - 2;
-      const xNote = M + 62;
+      const c1 = M + 60;
+      const c2 = M + tw - 32;
       const earn = v.lines.filter((l) => l.kind === "earning");
       const ded = v.lines.filter((l) => l.kind === "deduction");
       const sum = (xs: typeof earn) => xs.reduce((t, l) => t + l.amount, 0);
-      let ty = y + 1;
-      pdf.setFillColor(242, 242, 242).rect(M, ty, tw, rh + 0.6, "F");
-      pdf.setFont("helvetica", "bold").setFontSize(8).setTextColor(...INK);
-      pdf.text("Description", M + 2, ty + 3.2).text("Reason / note", xNote, ty + 3.2).text("Amount (BDT)", xAmt, ty + 3.2, { align: "right" });
-      ty += rh + 0.6;
-      const line = (l: (typeof earn)[number]) => {
-        pdf.setFont("helvetica", "normal").setFontSize(8).setTextColor(...INK).text(pdf.splitTextToSize(l.label, 58)[0], M + 2, ty + 3);
-        if (l.note) pdf.setTextColor(...MUTED).text(pdf.splitTextToSize(l.note, xAmt - xNote - 30)[0], xNote, ty + 3);
-        if (l.kind === "deduction") pdf.setTextColor(185, 28, 28); else pdf.setTextColor(...INK);
-        pdf.text(`${l.kind === "deduction" ? "- " : ""}${formatAmount(l.amount)}`, xAmt, ty + 3, { align: "right" });
-        pdf.setDrawColor(225, 225, 225).setLineWidth(0.1).line(M, ty, M + tw, ty);
+      const top = y + 1.5;
+      let ty = top;
+      pdf.setFillColor(242, 242, 242).rect(M, ty, tw, 5, "F");
+      pdf.setFont("helvetica", "bold").setFontSize(8.2).setTextColor(...INK);
+      pdf.text("Description", M + 2, ty + 3.5).text("Reason / note", c1 + 2, ty + 3.5).text("Amount (BDT)", xAmt, ty + 3.5, { align: "right" });
+      ty += 5;
+      const cells = (a: string, b: string, c: string, opts: { bold?: boolean; red?: boolean; shade?: boolean; redAmount?: boolean } = {}) => {
+        if (opts.shade) pdf.setFillColor(249, 250, 251).rect(M, ty, tw, rh, "F");
+        pdf.setDrawColor(opts.shade ? 160 : 225, opts.shade ? 160 : 225, opts.shade ? 160 : 225).setLineWidth(opts.shade ? 0.2 : 0.1).line(M, ty, M + tw, ty);
+        pdf.setFont("helvetica", opts.bold ? "bold" : "normal").setFontSize(8);
+        if (opts.red) pdf.setTextColor(185, 28, 28); else pdf.setTextColor(...INK);
+        if (a) pdf.text(pdf.splitTextToSize(a, c1 - M - 4)[0], M + 2, ty + 2.9);
+        if (b) pdf.setTextColor(...MUTED).text(pdf.splitTextToSize(b, c2 - c1 - 4)[0], c1 + 2, ty + 2.9);
+        if (opts.red || opts.redAmount) pdf.setTextColor(185, 28, 28); else pdf.setTextColor(...INK);
+        if (c) pdf.text(c, xAmt, ty + 2.9, { align: "right" });
         ty += rh;
       };
-      const total = (label: string, value: string, red = false) => {
-        pdf.setDrawColor(150, 150, 150).setLineWidth(0.2).line(M, ty, M + tw, ty);
-        pdf.setFont("helvetica", "bold").setFontSize(8);
-        if (red) pdf.setTextColor(185, 28, 28); else pdf.setTextColor(...INK);
-        pdf.text(label, M + 2, ty + 3).text(value, xAmt, ty + 3, { align: "right" });
-        ty += rh;
-      };
-      earn.forEach(line);
-      if (ded.length) total("Gross earnings", formatAmount(sum(earn)));
-      ded.forEach(line);
-      if (ded.length) total("Total deductions", `- ${formatAmount(sum(ded))}`, true);
+      earn.forEach((l) => cells(l.label, l.note || "", formatAmount(l.amount)));
+      cells("Gross earnings", "", formatAmount(sum(earn)), { bold: true, shade: true });
+      ded.forEach((l) => cells(l.label, l.note || "", `- ${formatAmount(l.amount)}`, { redAmount: true }));
+      for (let i = v.lines.length; i < SLOTS; i++) cells("", "", "");
+      cells("Total deductions", "", ded.length ? `- ${formatAmount(sum(ded))}` : formatAmount(0), { bold: true, red: true, shade: true });
       pdf.setDrawColor(...INK).setLineWidth(0.5).line(M, ty, M + tw, ty);
-      pdf.setFont("helvetica", "bold").setFontSize(8.8).setTextColor(...INK).text("Net payable", M + 2, ty + 3.4).text(formatAmount(v.amount), xAmt, ty + 3.4, { align: "right" });
-      ty += rh + 0.6;
-      pdf.setDrawColor(150, 150, 150).setLineWidth(0.25).rect(M, y + 1, tw, ty - y - 1);
-      y = ty + 2.5;
+      pdf.setFont("helvetica", "bold").setFontSize(9.2).setTextColor(...INK).text("Net payable", M + 2, ty + 3.8).text(formatAmount(v.amount), xAmt, ty + 3.8, { align: "right" });
+      ty += 5.5;
+      // column rules and outer frame
+      pdf.setDrawColor(210, 210, 210).setLineWidth(0.1).line(c1, top, c1, ty - 5.5).line(c2, top, c2, ty);
+      pdf.setDrawColor(150, 150, 150).setLineWidth(0.25).rect(M, top, tw, ty - top);
+      y = ty + 3;
     }
 
     // Hand-fill table: headings, empty writing area, "Amount In Word" row

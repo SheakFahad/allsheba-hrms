@@ -162,47 +162,43 @@ function VoucherCopy({ v, b, copy }: { v: VoucherData; b: VoucherBranding; copy:
   );
 }
 
-/** Earnings (+) and deductions (−) with totals; compact so two copies fit on A4. */
+/** Line slots on the voucher: the table always has this height, so the layout never looks empty. */
+export const VOUCHER_LINE_SLOTS = 9;
+
+/** Earnings (+) and deductions (−) with totals, padded with ruled empty rows to a fixed height. */
 function LinesTable({ lines, net }: { lines: VoucherLine[]; net: number }) {
   const earn = lines.filter((l) => l.kind === "earning");
   const ded = lines.filter((l) => l.kind === "deduction");
   const sum = (xs: VoucherLine[]) => xs.reduce((t, l) => t + l.amount, 0);
-  const row = (l: VoucherLine, i: number) => (
-    <tr key={`${l.kind}-${i}`} className="border-t border-neutral-200">
-      <td className="px-2 py-[1px]">{l.label}</td>
-      <td className="px-2 py-[1px] text-neutral-600">{l.note || ""}</td>
-      <td className={cn("px-2 py-[1px] text-right tabular-nums", l.kind === "deduction" && "text-red-700")}>
-        {l.kind === "deduction" ? "− " : ""}{formatAmount(l.amount)}
-      </td>
+  const empty = Math.max(0, VOUCHER_LINE_SLOTS - lines.length);
+  const td = "h-[4mm] px-2 align-middle";
+  const cols = (a: React.ReactNode, b: React.ReactNode, c: React.ReactNode, cls?: string, key?: string) => (
+    <tr key={key} className={cn("border-t border-neutral-200", cls)}>
+      <td className={td}>{a}</td>
+      <td className={cn(td, "border-l border-neutral-200 text-neutral-600")}>{b}</td>
+      <td className={cn(td, "border-l border-neutral-200 text-right tabular-nums")}>{c}</td>
     </tr>
   );
+  const row = (l: VoucherLine, i: number) =>
+    cols(l.label, l.note || "", <span className={cn(l.kind === "deduction" && "text-red-700")}>{l.kind === "deduction" ? "− " : ""}{formatAmount(l.amount)}</span>, undefined, `${l.kind}-${i}`);
   return (
-    <table className="mt-1.5 w-full border border-neutral-400 text-[9.5px] leading-tight">
+    <table className="mt-2 w-full border border-neutral-400 text-[10px] leading-none">
       <thead>
         <tr className="bg-neutral-100 text-left">
-          <th className="px-2 py-0.5 font-semibold">Description</th>
-          <th className="px-2 py-0.5 font-semibold">Reason / note</th>
-          <th className="w-[30mm] px-2 py-0.5 text-right font-semibold">Amount (BDT)</th>
+          <th className="h-[5mm] px-2 font-semibold">Description</th>
+          <th className="h-[5mm] border-l border-neutral-300 px-2 font-semibold">Reason / note</th>
+          <th className="h-[5mm] w-[32mm] border-l border-neutral-300 px-2 text-right font-semibold">Amount (BDT)</th>
         </tr>
       </thead>
       <tbody>
         {earn.map(row)}
-        {ded.length > 0 && (
-          <tr className="border-t border-neutral-400 font-semibold">
-            <td className="px-2 py-[1px]" colSpan={2}>Gross earnings</td>
-            <td className="px-2 py-[1px] text-right tabular-nums">{formatAmount(sum(earn))}</td>
-          </tr>
-        )}
+        {cols(<b>Gross earnings</b>, "", <b>{formatAmount(sum(earn))}</b>, "border-neutral-400 bg-neutral-50", "gross")}
         {ded.map(row)}
-        {ded.length > 0 && (
-          <tr className="border-t border-neutral-300 font-semibold text-red-700">
-            <td className="px-2 py-[1px]" colSpan={2}>Total deductions</td>
-            <td className="px-2 py-[1px] text-right tabular-nums">− {formatAmount(sum(ded))}</td>
-          </tr>
-        )}
+        {Array.from({ length: empty }, (_, i) => cols("", "", "", undefined, `empty-${i}`))}
+        {cols(<b className="text-red-700">Total deductions</b>, "", <b className="text-red-700">{ded.length ? `− ${formatAmount(sum(ded))}` : formatAmount(0)}</b>, "border-neutral-400 bg-neutral-50", "ded")}
         <tr className="border-t-2 border-neutral-800 font-bold">
-          <td className="px-2 py-0.5" colSpan={2}>Net payable</td>
-          <td className="px-2 py-0.5 text-right tabular-nums">{formatAmount(net)}</td>
+          <td className="h-[5.5mm] px-2 text-[11px]" colSpan={2}>Net payable</td>
+          <td className="h-[5.5mm] border-l border-neutral-300 px-2 text-right text-[11px] tabular-nums">{formatAmount(net)}</td>
         </tr>
       </tbody>
     </table>

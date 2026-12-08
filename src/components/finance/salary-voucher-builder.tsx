@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Field, NativeSelect } from "@/components/shared/field";
-import { VoucherSheet, type VoucherBranding, type VoucherLine } from "@/components/finance/voucher-sheet";
+import { VOUCHER_LINE_SLOTS, VoucherSheet, type VoucherBranding, type VoucherLine } from "@/components/finance/voucher-sheet";
 import { amountInWords, SALARY_METHOD_LABELS, type SalaryMethod } from "@/lib/finance";
 import { formatDate, formatMonth } from "@/lib/time";
 import { formatAmount } from "@/lib/format";
@@ -30,7 +30,7 @@ const DEDUCTION_TYPES = [
   "Advance salary", "Loan installment", "Other deduction",
 ];
 /** Two copies must fit on one A4 sheet. */
-const MAX_LINES = 9;
+const MAX_LINES = VOUCHER_LINE_SLOTS;
 
 interface Line extends VoucherLine {
   id: number;
