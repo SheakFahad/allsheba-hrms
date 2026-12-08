@@ -23,6 +23,17 @@ export interface VoucherData {
   fileName: string;
   /** Blank form for filling in by hand with a pen (no values, writing space instead). */
   blank?: boolean;
+  /** Itemised salary breakdown: earnings are added, deductions subtracted; `amount` is the net. */
+  lines?: VoucherLine[] | null;
+  /** Replaces the status footer / badge (e.g. a print-only salary statement). */
+  footerNote?: string;
+}
+
+export interface VoucherLine {
+  kind: "earning" | "deduction";
+  label: string;
+  note?: string;
+  amount: number;
 }
 
 export interface VoucherBranding {
@@ -109,6 +120,8 @@ function VoucherCopy({ v, b, copy }: { v: VoucherData; b: VoucherBranding; copy:
         </div>
       )}
 
+      {v.lines && v.lines.length > 0 && <LinesTable lines={v.lines} net={v.amount} />}
+
       {v.table && (
         <div className="mt-3 border border-neutral-800">
           <div className="grid border-b border-neutral-800" style={{ gridTemplateColumns: `repeat(${v.table.columns.length}, 1fr)` }}>
@@ -143,9 +156,56 @@ function VoucherCopy({ v, b, copy }: { v: VoucherData; b: VoucherBranding; copy:
         ))}
       </div>
       <p className="mt-1 text-right text-[8px] text-neutral-400">
-        {v.blank ? "Manual voucher · fill in by hand" : `${STATUS_NOTE[v.status]} · System generated voucher`}
+        {v.footerNote ?? (v.blank ? "Manual voucher · fill in by hand" : `${STATUS_NOTE[v.status]} · System generated voucher`)}
       </p>
     </div>
+  );
+}
+
+/** Earnings (+) and deductions (−) with totals; compact so two copies fit on A4. */
+function LinesTable({ lines, net }: { lines: VoucherLine[]; net: number }) {
+  const earn = lines.filter((l) => l.kind === "earning");
+  const ded = lines.filter((l) => l.kind === "deduction");
+  const sum = (xs: VoucherLine[]) => xs.reduce((t, l) => t + l.amount, 0);
+  const row = (l: VoucherLine, i: number) => (
+    <tr key={`${l.kind}-${i}`} className="border-t border-neutral-200">
+      <td className="px-2 py-[1px]">{l.label}</td>
+      <td className="px-2 py-[1px] text-neutral-600">{l.note || ""}</td>
+      <td className={cn("px-2 py-[1px] text-right tabular-nums", l.kind === "deduction" && "text-red-700")}>
+        {l.kind === "deduction" ? "− " : ""}{formatAmount(l.amount)}
+      </td>
+    </tr>
+  );
+  return (
+    <table className="mt-1.5 w-full border border-neutral-400 text-[9.5px] leading-tight">
+      <thead>
+        <tr className="bg-neutral-100 text-left">
+          <th className="px-2 py-0.5 font-semibold">Description</th>
+          <th className="px-2 py-0.5 font-semibold">Reason / note</th>
+          <th className="w-[30mm] px-2 py-0.5 text-right font-semibold">Amount (BDT)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {earn.map(row)}
+        {ded.length > 0 && (
+          <tr className="border-t border-neutral-400 font-semibold">
+            <td className="px-2 py-[1px]" colSpan={2}>Gross earnings</td>
+            <td className="px-2 py-[1px] text-right tabular-nums">{formatAmount(sum(earn))}</td>
+          </tr>
+        )}
+        {ded.map(row)}
+        {ded.length > 0 && (
+          <tr className="border-t border-neutral-300 font-semibold text-red-700">
+            <td className="px-2 py-[1px]" colSpan={2}>Total deductions</td>
+            <td className="px-2 py-[1px] text-right tabular-nums">− {formatAmount(sum(ded))}</td>
+          </tr>
+        )}
+        <tr className="border-t-2 border-neutral-800 font-bold">
+          <td className="px-2 py-0.5" colSpan={2}>Net payable</td>
+          <td className="px-2 py-0.5 text-right tabular-nums">{formatAmount(net)}</td>
+        </tr>
+      </tbody>
+    </table>
   );
 }
 
@@ -179,7 +239,7 @@ export function VoucherSheet({ v, b }: { v: VoucherData; b: VoucherBranding }) {
       <div className="no-print flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2">
         <Button onClick={print}><Printer /> Print (A4, 2 copies)</Button>
         <Button variant="outline" onClick={pdf} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Download />} Download PDF</Button>
-        {!v.blank && (
+        {!v.blank && !v.footerNote && (
           <span className={cn("ml-auto rounded-full px-2.5 py-1 text-xs font-medium",
             v.status === "confirmed" ? "bg-success-soft text-success" : v.status === "cancelled" ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning")}>
             {STATUS_NOTE[v.status]}
@@ -187,7 +247,9 @@ export function VoucherSheet({ v, b }: { v: VoucherData; b: VoucherBranding }) {
         )}
       </div>
       <p className="no-print text-xs text-muted-foreground">
-        {v.blank
+        {v.footerNote
+          ? "Print only — nothing is saved. Record the payment under Salary Payments if it should count in reports."
+          : v.blank
           ? "Blank form to fill in by hand. It is not saved in the system — enter the payment in the software later if it should count in reports."
           : "Printing does not mark anything as paid. Only an administrator can confirm a payment."}
       </p>

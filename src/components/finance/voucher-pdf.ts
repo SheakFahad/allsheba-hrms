@@ -116,6 +116,46 @@ export async function downloadVoucherPdf(v: VoucherData, b: VoucherBranding) {
       y += boxH + 4;
     }
 
+    // Itemised salary breakdown (earnings +, deductions −, net)
+    if (v.lines && v.lines.length) {
+      const tw = W - 2 * M;
+      const rh = 4.1;
+      const xAmt = M + tw - 2;
+      const xNote = M + 62;
+      const earn = v.lines.filter((l) => l.kind === "earning");
+      const ded = v.lines.filter((l) => l.kind === "deduction");
+      const sum = (xs: typeof earn) => xs.reduce((t, l) => t + l.amount, 0);
+      let ty = y + 1;
+      pdf.setFillColor(242, 242, 242).rect(M, ty, tw, rh + 0.6, "F");
+      pdf.setFont("helvetica", "bold").setFontSize(8).setTextColor(...INK);
+      pdf.text("Description", M + 2, ty + 3.2).text("Reason / note", xNote, ty + 3.2).text("Amount (BDT)", xAmt, ty + 3.2, { align: "right" });
+      ty += rh + 0.6;
+      const line = (l: (typeof earn)[number]) => {
+        pdf.setFont("helvetica", "normal").setFontSize(8).setTextColor(...INK).text(pdf.splitTextToSize(l.label, 58)[0], M + 2, ty + 3);
+        if (l.note) pdf.setTextColor(...MUTED).text(pdf.splitTextToSize(l.note, xAmt - xNote - 30)[0], xNote, ty + 3);
+        if (l.kind === "deduction") pdf.setTextColor(185, 28, 28); else pdf.setTextColor(...INK);
+        pdf.text(`${l.kind === "deduction" ? "- " : ""}${formatAmount(l.amount)}`, xAmt, ty + 3, { align: "right" });
+        pdf.setDrawColor(225, 225, 225).setLineWidth(0.1).line(M, ty, M + tw, ty);
+        ty += rh;
+      };
+      const total = (label: string, value: string, red = false) => {
+        pdf.setDrawColor(150, 150, 150).setLineWidth(0.2).line(M, ty, M + tw, ty);
+        pdf.setFont("helvetica", "bold").setFontSize(8);
+        if (red) pdf.setTextColor(185, 28, 28); else pdf.setTextColor(...INK);
+        pdf.text(label, M + 2, ty + 3).text(value, xAmt, ty + 3, { align: "right" });
+        ty += rh;
+      };
+      earn.forEach(line);
+      if (ded.length) total("Gross earnings", formatAmount(sum(earn)));
+      ded.forEach(line);
+      if (ded.length) total("Total deductions", `- ${formatAmount(sum(ded))}`, true);
+      pdf.setDrawColor(...INK).setLineWidth(0.5).line(M, ty, M + tw, ty);
+      pdf.setFont("helvetica", "bold").setFontSize(8.8).setTextColor(...INK).text("Net payable", M + 2, ty + 3.4).text(formatAmount(v.amount), xAmt, ty + 3.4, { align: "right" });
+      ty += rh + 0.6;
+      pdf.setDrawColor(150, 150, 150).setLineWidth(0.25).rect(M, y + 1, tw, ty - y - 1);
+      y = ty + 2.5;
+    }
+
     // Hand-fill table: headings, empty writing area, "Amount In Word" row
     if (v.table) {
       const cols = v.table.columns;
@@ -161,7 +201,7 @@ export async function downloadVoucherPdf(v: VoucherData, b: VoucherBranding) {
     });
     const note = v.status === "confirmed" ? "Payment confirmed" : v.status === "cancelled" ? "CANCELLED" : "Payment not yet confirmed";
     pdf.setFontSize(6.5).setTextColor(160, 160, 160)
-      .text(v.blank ? "Manual voucher · fill in by hand" : `${note} · System generated voucher`, W - M, y0 + HALF - 4, { align: "right" });
+      .text(v.footerNote ?? (v.blank ? "Manual voucher · fill in by hand" : `${note} · System generated voucher`), W - M, y0 + HALF - 4, { align: "right" });
 
     if (v.status === "cancelled") {
       pdf.setFont("helvetica", "bold").setFontSize(48).setTextColor(240, 200, 200).text("CANCELLED", W / 2, y0 + HALF / 2 + 8, { align: "center", angle: 12 });

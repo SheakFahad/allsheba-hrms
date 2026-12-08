@@ -15,7 +15,7 @@ const FINANCE_CARDS = [
   { href: "/admin/expenses", label: "Daily Expense Voucher", description: "Record a daily or monthly expense and print its voucher — two copies on one A4 sheet.", cta: "Open expenses", icon: Receipt },
   { href: "/admin/salary-payments", label: "Salary Payment Voucher", description: "Record a salary payment (full or partial) and print the two-copy A4 voucher.", cta: "Open salary payments", icon: Banknote },
   { href: "/admin/vouchers/expense/blank", label: "Blank Expense Voucher", description: "Empty two-copy A4 expense voucher to print and fill in by hand with a pen.", cta: "Open blank voucher", icon: PenLine },
-  { href: "/admin/vouchers/salary/blank", label: "Blank Salary Payment Voucher", description: "Empty two-copy A4 salary voucher to print and fill in by hand with a pen.", cta: "Open blank voucher", icon: PenLine },
+  { href: "/admin/vouchers/salary/blank", label: "Salary Voucher (blank or per employee)", description: "Blank two-copy A4 form to fill by hand, or fill it for an employee: salary filled in, add allowance / incentive / Eid bonus, deduct with a reason.", cta: "Open salary voucher", icon: PenLine },
   { href: "/admin/finance", label: "Total Cost & Expense Report", description: "Expenses, salary paid / partial / pending and daily, monthly, yearly cost — Print, PDF, Excel, CSV.", cta: "Open report", icon: Wallet },
 ];
 

@@ -2,9 +2,10 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
 import { VoucherSheet, type VoucherBranding } from "@/components/finance/voucher-sheet";
 import { createClient } from "@/lib/supabase/server";
-import { getBranding } from "@/lib/data";
+import { getBranding, getSettings } from "@/lib/data";
+import { SalaryVoucherBuilder, type BuilderEmployee } from "@/components/finance/salary-voucher-builder";
 import { amountInWords, EXPENSE_METHOD_LABELS, SALARY_METHOD_LABELS, type Expense, type SalaryPayment } from "@/lib/finance";
-import { formatDate, formatMonth } from "@/lib/time";
+import { formatDate, formatMonth, todayISO } from "@/lib/time";
 
 async function voucherBranding(): Promise<VoucherBranding> {
   const b = await getBranding();
@@ -142,12 +143,40 @@ export async function BlankExpenseVoucherPage({ backHref, backLabel }: { backHre
   );
 }
 
+/** Salary voucher filled in for one employee (additions / deductions with reasons). Print only. */
+export async function EmployeeSalaryVoucherPage({ backHref, backLabel, tabs }: { backHref: string; backLabel: string; tabs?: React.ReactNode }) {
+  const supabase = await createClient();
+  const [branding, settings, { data: emps }, { data: sal }] = await Promise.all([
+    voucherBranding(),
+    getSettings(),
+    supabase.from("employees").select("id, full_name, employee_code, designations(name)").is("archived_at", null).order("full_name"),
+    supabase.from("salary_structures").select("employee_id, effective_from, basic_salary, allowances").order("effective_from", { ascending: false }),
+  ]);
+  const today = todayISO(settings.timezone);
+  const current = new Map<string, { basic: number; allowances: number }>();
+  for (const s of (sal ?? []) as { employee_id: string; effective_from: string; basic_salary: number; allowances: number }[]) {
+    if (s.effective_from <= today && !current.has(s.employee_id)) current.set(s.employee_id, { basic: Number(s.basic_salary), allowances: Number(s.allowances) });
+  }
+  const employees: BuilderEmployee[] = ((emps ?? []) as unknown as { id: string; full_name: string; employee_code: string; designations: { name: string } | null }[]).map((e) => ({
+    id: e.id, name: e.full_name, code: e.employee_code, designation: e.designations?.name ?? null,
+    basic: current.get(e.id)?.basic ?? 0, allowances: current.get(e.id)?.allowances ?? 0,
+  }));
+  return (
+    <>
+      <PageHeader title="Salary Voucher for an Employee" description="Configured salary is filled in. Add allowances or bonuses, deduct with a reason, then print." back={{ href: backHref, label: backLabel }} />
+      {tabs}
+      <SalaryVoucherBuilder employees={employees} branding={branding} today={today} />
+    </>
+  );
+}
+
 /** Blank salary payment voucher to print and fill in by hand (offline). */
-export async function BlankSalaryVoucherPage({ backHref, backLabel }: { backHref: string; backLabel: string }) {
+export async function BlankSalaryVoucherPage({ backHref, backLabel, tabs }: { backHref: string; backLabel: string; tabs?: React.ReactNode }) {
   const branding = await voucherBranding();
   return (
     <>
       <PageHeader title="Blank Salary Payment Voucher" description="Print and fill in by hand with a pen." back={{ href: backHref, label: backLabel }} />
+      {tabs}
       <VoucherSheet
         b={branding}
         v={{
