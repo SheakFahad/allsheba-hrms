@@ -113,3 +113,23 @@ export async function deleteDocument(input: unknown) {
     return { ok: true as const, message: "Document deleted" };
   });
 }
+
+/** Weekly shift schedule: a shift per weekday (0 = Sunday); "" = use the employee's own shift. */
+export async function saveWeeklyShifts(input: unknown) {
+  return runAction(
+    z.object({ employee_id: uuid, days: z.array(z.union([uuid, z.literal("")])).length(7) }),
+    input,
+    async ({ employee_id, days }) => {
+      await assertRole("admin");
+      const supabase = await createClient();
+      const set = days.map((shift_id, weekday) => ({ employee_id, weekday, shift_id })).filter((d) => d.shift_id);
+      const clear = days.map((s, weekday) => (s ? -1 : weekday)).filter((w) => w >= 0);
+      if (clear.length) check(await supabase.from("employee_weekly_shifts").delete().eq("employee_id", employee_id).in("weekday", clear));
+      if (set.length) check(await supabase.from("employee_weekly_shifts").upsert(set, { onConflict: "employee_id,weekday" }));
+      revalidatePath(`/admin/employees/${employee_id}`);
+      revalidatePath("/admin/attendance");
+      revalidatePath("/entry");
+      return { ok: true as const, message: set.length ? "Weekly shift schedule saved" : "Weekly schedule cleared — the employee's own shift is used every day" };
+    },
+  );
+}

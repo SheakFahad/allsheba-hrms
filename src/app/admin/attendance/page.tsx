@@ -15,7 +15,7 @@ import { getDayOverview } from "@/lib/day-overview";
 import { StaffGpsDialog } from "@/components/attendance/staff-gps-dialog";
 import { LATE_REASON_LABELS } from "@/lib/constants";
 import { isISODate, param } from "@/lib/params";
-import { formatDate, formatDuration, formatTime12, todayISO, weekdayName } from "@/lib/time";
+import { dayOfWeek, formatDate, formatDuration, formatTime12, todayISO, weekdayName } from "@/lib/time";
 import { publicStorageUrl } from "@/lib/format";
 import { AdminAttendanceDialog, CloseDayButton, CloseRangeDialog, DeleteAttendanceButton } from "./attendance-controls";
 
@@ -96,7 +96,13 @@ export default async function AdminAttendancePage({ searchParams }: PageProps<"/
                         </span>
                       </span>
                     </TableCell>
-                    <TableCell className="tabular text-muted-foreground">{r?.is_flexible || (!r && !e.shift_id && (settings.flexible_schedule_unassigned ?? true)) ? "Flexible" : formatTime12(r?.scheduled_in ?? e.shifts?.start_time)}</TableCell>
+                    <TableCell className="tabular text-muted-foreground">{(() => {
+                      // Not yet recorded: the employee's shift for this weekday (weekly schedule first).
+                      const dayShiftId = e.employee_weekly_shifts?.find((w) => w.weekday === dayOfWeek(date))?.shift_id;
+                      const dayShift = dayShiftId ? shifts.find((s) => s.id === dayShiftId) : e.shifts;
+                      if (r?.is_flexible || (!r && !dayShiftId && !e.shift_id && (settings.flexible_schedule_unassigned ?? true))) return "Flexible";
+                      return formatTime12(r?.scheduled_in ?? dayShift?.start_time);
+                    })()}</TableCell>
                     <TableCell className="tabular font-medium">{formatTime12(r?.actual_in)}</TableCell>
                     <TableCell className="tabular text-right">{r?.late_minutes ? <span className="font-semibold text-warning">{r.late_minutes} min</span> : "—"}</TableCell>
                     <TableCell>{r?.late_reason ? LATE_REASON_LABELS[r.late_reason] : "—"}</TableCell>

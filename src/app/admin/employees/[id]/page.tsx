@@ -16,7 +16,8 @@ import { AttendanceTable } from "@/components/attendance/attendance-table";
 import { AttendanceSummaryCards } from "@/components/attendance/attendance-summary";
 import { requirePageRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { EMPLOYEE_SELECT, getLeaveTypes, getSettings } from "@/lib/data";
+import { EMPLOYEE_SELECT, getLeaveTypes, getSettings, getShifts } from "@/lib/data";
+import { WeeklyShiftsCard } from "./weekly-shifts";
 import { attendanceAnalytics, fetchAttendance } from "@/lib/attendance-data";
 import { EMPLOYMENT_TYPE_LABELS, WEEKDAY_LABELS } from "@/lib/constants";
 import { formatBytes, formatMoney, publicStorageUrl } from "@/lib/format";
@@ -122,7 +123,7 @@ export default async function EmployeeProfilePage({ params, searchParams }: Page
       )}
       <LinkTabs tabs={TABS} active={tab} baseHref={`/admin/employees/${id}`} />
 
-      {tab === "overview" && <Overview emp={emp} current={current} id={id} range={range} today={today} />}
+      {tab === "overview" && <Overview emp={emp} current={current} id={id} range={range} today={today} companyWeeklyOff={settings.weekly_off_days} />}
 
       {tab === "personal" && <Personal id={id} emp={emp} />}
 
@@ -189,10 +190,13 @@ export default async function EmployeeProfilePage({ params, searchParams }: Page
   );
 }
 
-async function Overview({ emp, current, id, range, today }: {
-  emp: Employee; current?: SalaryStructure; id: string; range: { from: string; to: string }; today: string;
+async function Overview({ emp, current, id, range, today, companyWeeklyOff }: {
+  emp: Employee; current?: SalaryStructure; id: string; range: { from: string; to: string }; today: string; companyWeeklyOff: number[];
 }) {
-  const rows = await fetchAttendance({ ...range, employeeIds: [id] });
+  const [rows, shifts] = await Promise.all([fetchAttendance({ ...range, employeeIds: [id] }), getShifts()]);
+  const weekShifts = Object.fromEntries((emp.employee_weekly_shifts ?? []).map((w) => [w.weekday, w.shift_id]));
+  const scheduledDays = (emp.employee_weekly_shifts ?? [])
+    .map((w) => `${WEEKDAY_LABELS[w.weekday].slice(0, 3)}: ${shifts.find((s) => s.id === w.shift_id)?.name ?? "?"}`);
   const summary = await attendanceAnalytics(rows, [emp], range.from, range.to);
   const recent = rows.slice(0, 7);
   return (
@@ -208,11 +212,21 @@ async function Overview({ emp, current, id, range, today }: {
             ["Employment type", EMPLOYMENT_TYPE_LABELS[emp.employment_type]],
             ["Phone", emp.phone],
             ["Shift", emp.shifts ? `${emp.shifts.name} (${formatTime12(emp.shifts.start_time)} – ${formatTime12(emp.shifts.end_time)})` : "Default shift"],
+            ["Weekly schedule", scheduledDays.length ? scheduledDays.join(", ") : "Same shift every day"],
             ["Weekly holiday", emp.weekly_off_days ? (emp.weekly_off_days.length ? emp.weekly_off_days.map((d) => WEEKDAY_LABELS[d]).join(", ") : "None (works 7 days)") : "Company default"],
             ["Gross salary", current ? formatMoney(Number(current.basic_salary) + Number(current.allowances)) : "Not set"],
           ]} />
         </CardContent>
       </Card>
+      {!emp.archived_at && (
+        <WeeklyShiftsCard
+          employeeId={id}
+          shifts={shifts}
+          value={weekShifts}
+          ownShiftLabel={emp.shifts ? `${emp.shifts.name} (${formatTime12(emp.shifts.start_time)} – ${formatTime12(emp.shifts.end_time)})` : "Default shift"}
+          weeklyOff={emp.weekly_off_days ?? companyWeeklyOff}
+        />
+      )}
       <div>
         <h2 className="mb-3 text-sm font-semibold">This month ({formatDate(range.from)} – {formatDate(range.to < today ? range.to : today)})</h2>
         <AttendanceSummaryCards summary={summary} />

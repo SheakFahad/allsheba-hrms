@@ -938,3 +938,42 @@ describe("manual entry by the office inside the office counts as GPS", () => {
     });
   });
 });
+
+describe("weekly shift schedule (different shift on different days)", () => {
+  let emp = "";
+  let morning = "";
+  let evening = "";
+  beforeAll(async () => {
+    await asUser(db, admin, async () => {
+      morning = (await db.query<{ id: string }>("insert into shifts (name, start_time, end_time, grace_minutes) values ('Roster Morning', '08:00', '15:00', 15) returning id")).rows[0].id;
+      evening = (await db.query<{ id: string }>("insert into shifts (name, start_time, end_time, grace_minutes) values ('Roster Evening', '15:00', '21:00', 15) returning id")).rows[0].id;
+      emp = (await db.query<{ id: string }>(
+        "insert into employees (full_name, joining_date, shift_id) values ('Roster Person', current_date - 90, $1) returning id", [morning],
+      )).rows[0].id;
+    });
+  });
+
+  it("uses the weekday's shift, and the employee's own shift on other days", async () => {
+    const d = await daysAgo(2);
+    const other = await daysAgo(3);
+    await asUser(db, admin, async () => {
+      await db.query("insert into employee_weekly_shifts (employee_id, weekday, shift_id) values ($1, extract(dow from $2::date), $3)", [emp, d, evening]);
+      const a = await db.query<{ scheduled_in: string; shift_id: string; late_minutes: number }>(
+        "insert into attendance (employee_id, attendance_date, actual_in, status, late_reason) values ($1, $2, '15:20', 'present', 'traffic_jam') returning scheduled_in::text, shift_id, late_minutes", [emp, d],
+      );
+      expect(a.rows[0]).toMatchObject({ scheduled_in: "15:00:00", shift_id: evening, late_minutes: 20 });
+      const b = await db.query<{ scheduled_in: string; shift_id: string }>(
+        "insert into attendance (employee_id, attendance_date, actual_in, status) values ($1, $2, '08:05', 'present') returning scheduled_in::text, shift_id", [emp, other],
+      );
+      expect(b.rows[0]).toMatchObject({ scheduled_in: "08:00:00", shift_id: morning });
+      expect((await db.query<{ s: string }>("select public.employee_shift_on($1, $2) as s", [emp, d])).rows[0].s).toBe(evening);
+    });
+  });
+
+  it("only the admin can change a schedule", async () => {
+    await asUser(db, entry, async () => {
+      await expect(db.query("insert into employee_weekly_shifts (employee_id, weekday, shift_id) values ($1, 1, $2)", [emp, morning])).rejects.toThrow(/row-level security/);
+      expect((await db.query("select * from employee_weekly_shifts where employee_id = $1", [emp])).rows.length).toBe(1);
+    });
+  });
+});

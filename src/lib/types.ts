@@ -127,6 +127,7 @@ export interface Employee {
   departments?: { name: string } | null;
   designations?: { name: string } | null;
   shifts?: { name: string; start_time: string; end_time: string } | null;
+  employee_weekly_shifts?: { weekday: number; shift_id: string }[] | null;
 }
 
 export interface EmployeePersonal {

@@ -94,7 +94,7 @@ export const getHolidays = cache(async (from?: string, to?: string): Promise<Hol
 });
 
 export const EMPLOYEE_SELECT =
-  "*, departments(name), designations(name), shifts(name, start_time, end_time)";
+  "*, departments(name), designations(name), shifts(name, start_time, end_time), employee_weekly_shifts(weekday, shift_id)";
 
 /** Non-archived employees for pickers (operational directory; no sensitive fields). */
 export const getActiveEmployees = cache(async (): Promise<Employee[]> => {
@@ -114,6 +114,8 @@ export interface EmployeeOption {
   department: string | null;
   designation: string | null;
   shiftId: string | null;
+  /** Weekly schedule: weekday (0 = Sun) → shift id. */
+  weekShifts: Record<number, string>;
   photoUrl: string | null;
   joiningDate: string;
   /** Effective weekly off days (own or company default). */
@@ -128,6 +130,7 @@ export function toEmployeeOption(e: Employee, companyWeeklyOff: number[] = []): 
     department: e.departments?.name ?? null,
     designation: e.designations?.name ?? null,
     shiftId: e.shift_id,
+    weekShifts: Object.fromEntries((e.employee_weekly_shifts ?? []).map((w) => [w.weekday, w.shift_id])),
     photoUrl: publicStorageUrl(e.photo_path),
     joiningDate: e.joining_date,
     weeklyOff: e.weekly_off_days ?? companyWeeklyOff,

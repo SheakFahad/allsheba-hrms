@@ -19,6 +19,8 @@ import { cn } from "@/lib/utils";
 
 export interface FormEmployee extends PickerEmployee {
   shiftId: string | null;
+  /** Weekly schedule: weekday (0 = Sun) → shift id. Other days use shiftId. */
+  weekShifts?: Record<number, string>;
   joiningDate: string;
   /** Effective weekly off days for this employee. */
   weeklyOff?: number[];
@@ -85,8 +87,11 @@ export function AttendanceForm({
   const [date, setDate] = React.useState(initialDate);
   const [employeeId, setEmployeeId] = React.useState<string | null>(initialEmployeeId ?? null);
   const defaultShift = shifts.find((s) => s.is_default) ?? shifts[0];
+  /** The employee's shift on the selected date (weekly schedule first, then their own shift). */
+  const shiftIdOn = (emp: FormEmployee | null) =>
+    (emp && date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? emp.weekShifts?.[dayOfWeek(date)] : undefined) ?? emp?.shiftId ?? null;
   const scheduleFor = (emp: FormEmployee | null) => {
-    const shift = shifts.find((s) => s.id === emp?.shiftId) ?? defaultShift;
+    const shift = shifts.find((s) => s.id === shiftIdOn(emp)) ?? defaultShift;
     return { in: toHHMM(shift?.start_time) || "10:00", out: toHHMM(shift?.end_time) || "19:00", grace: shift?.grace_minutes ?? 0 };
   };
   const findEmp = (id: string | null) => employees.find((e) => e.id === id) ?? null;
@@ -163,7 +168,7 @@ export function AttendanceForm({
 
   // Flexible schedule: no shift set on the employee (or the saved record is flexible).
   // No scheduled times, no late / early departure; actual in/out are optional.
-  const flexible = existing ? !!existing.is_flexible : !!policy.flexibleSchedule && !!employee && !employee.shiftId;
+  const flexible = existing ? !!existing.is_flexible : !!policy.flexibleSchedule && !!employee && !shiftIdOn(employee);
 
   // Status follows the clock times automatically until the operator picks one explicitly.
   const autoStatus = flexible ? (v.status === "late" ? "present" : v.status) : v.actual_in
