@@ -977,3 +977,22 @@ describe("weekly shift schedule (different shift on different days)", () => {
     });
   });
 });
+
+describe("custom day time in the weekly schedule", () => {
+  it("a custom shift works like any shift and is reused by its times", async () => {
+    await asUser(db, admin, async () => {
+      const c = (await db.query<{ id: string; is_custom: boolean }>(
+        "insert into shifts (name, start_time, end_time, grace_minutes, is_custom) values ('Custom 11:00 AM – 6:00 PM', '11:00', '18:00', 15, true) returning id, is_custom",
+      )).rows[0];
+      expect(c.is_custom).toBe(true);
+      const emp = (await db.query<{ id: string }>("insert into employees (full_name, joining_date) values ('Custom Day', current_date - 90) returning id")).rows[0].id;
+      const d = await daysAgo(4);
+      await db.query("insert into employee_weekly_shifts (employee_id, weekday, shift_id) values ($1, extract(dow from $2::date), $3)", [emp, d, c.id]);
+      const a = await db.query<{ scheduled_in: string; late_minutes: number; is_flexible: boolean }>(
+        "insert into attendance (employee_id, attendance_date, actual_in, status) values ($1, $2, '11:10', 'present') returning scheduled_in::text, late_minutes, is_flexible", [emp, d],
+      );
+      expect(a.rows[0]).toMatchObject({ scheduled_in: "11:00:00", late_minutes: 0, is_flexible: false });
+      expect((await db.query("select * from shifts where is_custom = false and name = 'Custom 11:00 AM – 6:00 PM'")).rows.length).toBe(0);
+    });
+  });
+});

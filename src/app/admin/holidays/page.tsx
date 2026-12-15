@@ -62,7 +62,7 @@ export default async function HolidaysPage({ searchParams }: PageProps<"/admin/h
                       <TableCell className="pl-4 font-medium">{s.name}</TableCell>
                       <TableCell className="tabular">{formatTime12(s.start_time)} – {formatTime12(s.end_time)}</TableCell>
                       <TableCell className="tabular text-right">{s.grace_minutes} min</TableCell>
-                      <TableCell>{s.is_default ? <ToneBadge tone="brand">Default</ToneBadge> : !s.is_active ? <ToneBadge tone="neutral">Inactive</ToneBadge> : null}</TableCell>
+                      <TableCell>{s.is_default ? <ToneBadge tone="brand">Default</ToneBadge> : s.is_custom ? <ToneBadge tone="info">Custom day time</ToneBadge> : !s.is_active ? <ToneBadge tone="neutral">Inactive</ToneBadge> : null}</TableCell>
                       <TableCell className="pr-4">
                         <div className="flex justify-end gap-1">
                           <RecordDialog edit title="Edit shift" fields={SHIFT_FIELDS} initial={{ id: s.id, name: s.name, start_time: toHHMM(s.start_time), end_time: toHHMM(s.end_time), grace_minutes: String(s.grace_minutes), is_default: s.is_default, is_active: s.is_active }} action={saveShift} />

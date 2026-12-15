@@ -50,6 +50,8 @@ export interface Shift {
   grace_minutes: number;
   is_default: boolean;
   is_active: boolean;
+  /** Created for a custom day time in a weekly schedule; hidden from shift pickers. */
+  is_custom?: boolean;
 }
 
 export interface Holiday {

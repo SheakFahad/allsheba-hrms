@@ -138,7 +138,7 @@ export function EmployeeForm({
               <Field label="Shift" htmlFor="shift_id" hint="“Default shift” = flexible: no office hours, no late calculation, in/out time optional (if enabled in Settings). Choose a shift to track late arrivals.">
                 <NativeSelect id="shift_id" {...register("shift_id")}>
                   <option value="">Default shift</option>
-                  {shifts.filter((s) => s.is_active).map((s) => (
+                  {shifts.filter((s) => s.is_active && !s.is_custom).map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name} ({formatTime12(s.start_time)} – {formatTime12(s.end_time)})
                     </option>

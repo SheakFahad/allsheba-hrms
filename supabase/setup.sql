@@ -4227,3 +4227,17 @@ select v.name, v.start_time, v.end_time, 15, false, true
   from (values ('Morning', time '08:00', time '15:00'),
                ('Evening', time '15:00', time '21:00')) as v(name, start_time, end_time)
  where not exists (select 1 from public.shifts s where lower(s.name) = lower(v.name));
+
+-- >>> 20261215000022_custom_shift_times.sql
+-- =====================================================================
+-- Custom day times in the weekly shift schedule.
+--
+-- A custom time chosen for one day (e.g. 11:00–18:00) is stored as a shift
+-- marked is_custom (named "Custom 11:00 AM – 6:00 PM"), reused when the same
+-- times are chosen again. It is hidden from the normal shift pickers. Because
+-- it is an ordinary shift row, attendance and late calculation work unchanged.
+--
+-- ADDITIVE ONLY: one new column with a default; existing shifts are not custom.
+-- =====================================================================
+
+alter table public.shifts add column if not exists is_custom boolean not null default false;

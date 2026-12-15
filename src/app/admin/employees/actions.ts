@@ -114,14 +114,41 @@ export async function deleteDocument(input: unknown) {
   });
 }
 
-/** Weekly shift schedule: a shift per weekday (0 = Sunday); "" = use the employee's own shift. */
+const hhmm24 = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM");
+const dayChoice = z.union([
+  uuid,
+  z.literal(""),
+  z.object({ start: hhmm24, end: hhmm24 }).refine((t) => t.end > t.start, { message: "End time must be after start time" }),
+]);
+
+function label12(t: string) {
+  const [h, m] = t.split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/**
+ * Weekly shift schedule: per weekday (0 = Sunday) a shift id, "" (employee's own
+ * shift), or a custom { start, end } time — stored as a reusable "Custom …" shift.
+ */
 export async function saveWeeklyShifts(input: unknown) {
   return runAction(
-    z.object({ employee_id: uuid, days: z.array(z.union([uuid, z.literal("")])).length(7) }),
+    z.object({ employee_id: uuid, days: z.array(dayChoice).length(7) }),
     input,
-    async ({ employee_id, days }) => {
+    async ({ employee_id, days: choices }) => {
       await assertRole("admin");
       const supabase = await createClient();
+      const days: string[] = [];
+      for (const c of choices) {
+        if (typeof c === "string") { days.push(c); continue; }
+        const { data: found } = await supabase.from("shifts").select("id").eq("is_custom", true)
+          .eq("start_time", c.start).eq("end_time", c.end).limit(1).maybeSingle<{ id: string }>();
+        if (found) { days.push(found.id); continue; }
+        const { data: made } = check(await supabase.from("shifts").insert({
+          name: `Custom ${label12(c.start)} – ${label12(c.end)}`, start_time: c.start, end_time: c.end,
+          grace_minutes: 15, is_default: false, is_active: true, is_custom: true,
+        }).select("id").single());
+        days.push((made as { id: string }).id);
+      }
       const set = days.map((shift_id, weekday) => ({ employee_id, weekday, shift_id })).filter((d) => d.shift_id);
       const clear = days.map((s, weekday) => (s ? -1 : weekday)).filter((w) => w >= 0);
       if (clear.length) check(await supabase.from("employee_weekly_shifts").delete().eq("employee_id", employee_id).in("weekday", clear));
