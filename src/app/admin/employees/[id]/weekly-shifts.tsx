@@ -14,6 +14,7 @@ import type { Shift } from "@/lib/types";
 import { saveWeeklyShifts } from "../actions";
 
 const CUSTOM = "__custom__";
+const OFF = "__off__";
 
 interface Day {
   /** "" = own shift, a shift id, or CUSTOM */
@@ -37,6 +38,7 @@ export function WeeklyShiftsCard({
   const [days, setDays] = React.useState<Day[]>(() =>
     WEEKDAY_LABELS.map((_, d) => {
       const s = shifts.find((x) => x.id === value[d]);
+      if (weeklyOff.includes(d)) return { choice: OFF, start: "10:00", end: "18:00" };
       if (s?.is_custom) return { choice: CUSTOM, start: toHHMM(s.start_time), end: toHHMM(s.end_time) };
       return { choice: value[d] ?? "", start: "10:00", end: "18:00" };
     }),
@@ -53,7 +55,7 @@ export function WeeklyShiftsCard({
     startTransition(async () => {
       const r = await saveWeeklyShifts({
         employee_id: employeeId,
-        days: days.map((d) => (d.choice === CUSTOM ? { start: d.start, end: d.end } : d.choice)),
+        days: days.map((d) => (d.choice === CUSTOM ? { start: d.start, end: d.end } : d.choice === OFF ? "off" : d.choice)),
       });
       if (!r.ok) return void toast.error(r.error);
       toast.success(r.message);
@@ -65,22 +67,20 @@ export function WeeklyShiftsCard({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><CalendarClock className="size-4" /> Weekly shift schedule</CardTitle>
-        <CardDescription>Give this employee a different shift — or a custom time — on different days. Days left on “Own shift” use: {ownShiftLabel}.</CardDescription>
+        <CardDescription>Set each day: a shift, a custom time, or weekly off. Days left on “Own shift” use: {ownShiftLabel}.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {order.map((d) => (
             <div key={d} className="grid content-start gap-1 text-sm">
-              <span className="flex items-center justify-between font-medium">
-                {WEEKDAY_LABELS[d]}
-                {weeklyOff.includes(d) && <span className="text-xs font-normal text-muted-foreground">weekly off</span>}
-              </span>
+              <span className="font-medium">{WEEKDAY_LABELS[d]}</span>
               <NativeSelect aria-label={`${WEEKDAY_LABELS[d]} shift`} value={days[d].choice} onChange={(e) => set(d, { choice: e.target.value })}>
                 <option value="">Own shift</option>
                 {named.map((s) => (
                   <option key={s.id} value={s.id}>{s.name} ({formatTime12(s.start_time)} – {formatTime12(s.end_time)})</option>
                 ))}
                 <option value={CUSTOM}>Custom time…</option>
+                <option value={OFF}>Weekly off (holiday)</option>
               </NativeSelect>
               {days[d].choice === CUSTOM && (
                 <div className="grid grid-cols-2 gap-2">

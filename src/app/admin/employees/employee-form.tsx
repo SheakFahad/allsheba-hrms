@@ -18,7 +18,8 @@ import { EMPLOYMENT_STATUS_LABELS, EMPLOYMENT_STATUSES, EMPLOYMENT_TYPE_LABELS, 
 import { employeeSchema } from "@/lib/validation";
 import type { Department, Designation, Shift } from "@/lib/types";
 import { formatTime12 } from "@/lib/time";
-import { createEmployee, updateEmployee } from "./actions";
+import { createEmployee, ensureCustomShift, updateEmployee } from "./actions";
+import { toHHMM } from "@/lib/time";
 
 const formSchema = employeeSchema.extend({
   basic_salary: z.string().optional(),
@@ -61,13 +62,35 @@ export function EmployeeForm({
   });
   const { register, formState: { errors } } = form;
   const fullName = useWatch({ control: form.control, name: "full_name" });
+  const shiftId = useWatch({ control: form.control, name: "shift_id" }) ?? "";
+
+  // Shift: General (company default shift) · Default (flexible) · Morning · Evening … · Custom time
+  const ownCustom = shifts.find((s) => s.id === defaults?.shift_id && s.is_custom);
+  const [custom, setCustom] = React.useState(() => ({
+    on: !!ownCustom,
+    start: ownCustom ? toHHMM(ownCustom.start_time) : "10:00",
+    end: ownCustom ? toHHMM(ownCustom.end_time) : "18:00",
+  }));
+  const named = shifts.filter((s) => !s.is_custom && (s.is_active || s.id === defaults?.shift_id));
+  const shiftOption = (s: Shift) => (
+    <option key={s.id} value={s.id}>{s.name} ({formatTime12(s.start_time)} – {formatTime12(s.end_time)})</option>
+  );
 
   const onSubmit = form.handleSubmit((values) => {
     if (mode === "create" && values.basic_salary && Number.isNaN(Number(values.basic_salary))) {
       form.setError("basic_salary", { message: "Enter a number" });
       return;
     }
+    if (custom.on && !(custom.start && custom.end && custom.end > custom.start)) {
+      toast.error("Custom shift: the end time must be after the start time.");
+      return;
+    }
     startTransition(async () => {
+      if (custom.on) {
+        const c = await ensureCustomShift({ start: custom.start, end: custom.end });
+        if (!c.ok) return void toast.error(c.error);
+        values = { ...values, shift_id: c.data!.id };
+      }
       const res = mode === "create" ? await createEmployee(values) : await updateEmployee({ ...values, id: employeeId });
       if (!res.ok) {
         toast.error(res.error);
@@ -135,15 +158,27 @@ export function EmployeeForm({
                   {activeDesignations.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </NativeSelect>
               </Field>
-              <Field label="Shift" htmlFor="shift_id" hint="“Default shift” = flexible: no office hours, no late calculation, in/out time optional (if enabled in Settings). Choose a shift to track late arrivals.">
-                <NativeSelect id="shift_id" {...register("shift_id")}>
-                  <option value="">Default shift</option>
-                  {shifts.filter((s) => s.is_active && !s.is_custom).map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({formatTime12(s.start_time)} – {formatTime12(s.end_time)})
-                    </option>
-                  ))}
+              <Field label="Shift" htmlFor="shift_id" hint="“Default (flexible)” = no fixed office hours and no late calculation. “Custom time” = this employee's own start and end time.">
+                <NativeSelect
+                  id="shift_id"
+                  value={custom.on ? "__custom__" : shiftId}
+                  onChange={(e) => {
+                    if (e.target.value === "__custom__") return setCustom((c) => ({ ...c, on: true }));
+                    setCustom((c) => ({ ...c, on: false }));
+                    form.setValue("shift_id", e.target.value, { shouldDirty: true });
+                  }}
+                >
+                  {named.filter((s) => s.is_default).map(shiftOption)}
+                  <option value="">Default (flexible — no fixed hours)</option>
+                  {named.filter((s) => !s.is_default).map(shiftOption)}
+                  <option value="__custom__">Custom time…</option>
                 </NativeSelect>
+                {custom.on && (
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <Input type="time" aria-label="Custom shift start" value={custom.start} onChange={(e) => setCustom((c) => ({ ...c, start: e.target.value }))} />
+                    <Input type="time" aria-label="Custom shift end" value={custom.end} onChange={(e) => setCustom((c) => ({ ...c, end: e.target.value }))} />
+                  </div>
+                )}
               </Field>
               <Field label="Joining date" htmlFor="joining_date" required error={errors.joining_date?.message}>
                 <Input id="joining_date" type="date" {...register("joining_date")} />

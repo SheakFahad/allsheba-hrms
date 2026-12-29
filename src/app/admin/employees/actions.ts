@@ -126,28 +126,57 @@ function label12(t: string) {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
+/** Reuse the custom shift with these times, or create it ("Custom 11:00 AM – 6:00 PM", 15 min grace). */
+async function findOrCreateCustomShift(supabase: Awaited<ReturnType<typeof createClient>>, start: string, end: string): Promise<string> {
+  const { data: found } = await supabase.from("shifts").select("id").eq("is_custom", true)
+    .eq("start_time", start).eq("end_time", end).limit(1).maybeSingle<{ id: string }>();
+  if (found) return found.id;
+  const { data: made } = check(await supabase.from("shifts").insert({
+    name: `Custom ${label12(start)} – ${label12(end)}`, start_time: start, end_time: end,
+    grace_minutes: 15, is_default: false, is_active: true, is_custom: true,
+  }).select("id").single());
+  return (made as { id: string }).id;
+}
+
+/** Employee form "Custom time…": the shift id to save as the employee's own shift. */
+export async function ensureCustomShift(input: unknown) {
+  return runAction(
+    z.object({ start: hhmm24, end: hhmm24 }).refine((t) => t.end > t.start, { message: "End time must be after start time", path: ["end"] }),
+    input,
+    async ({ start, end }) => {
+      await assertRole("admin");
+      return { id: await findOrCreateCustomShift(await createClient(), start, end) };
+    },
+  );
+}
+
 /**
  * Weekly shift schedule: per weekday (0 = Sunday) a shift id, "" (employee's own
- * shift), or a custom { start, end } time — stored as a reusable "Custom …" shift.
+ * shift), "off" (weekly holiday) or a custom { start, end } time — stored as a
+ * reusable "Custom …" shift. Weekly holidays update the employee's weekly off days.
  */
 export async function saveWeeklyShifts(input: unknown) {
   return runAction(
-    z.object({ employee_id: uuid, days: z.array(dayChoice).length(7) }),
+    z.object({ employee_id: uuid, days: z.array(z.union([dayChoice, z.literal("off")])).length(7) }),
     input,
     async ({ employee_id, days: choices }) => {
       await assertRole("admin");
       const supabase = await createClient();
+      // Weekly holidays: write only when they differ from what applies now.
+      const off = choices.map((c, d) => (c === "off" ? d : -1)).filter((d) => d >= 0);
+      const [{ data: emp }, { data: cs }] = await Promise.all([
+        supabase.from("employees").select("weekly_off_days").eq("id", employee_id).single<{ weekly_off_days: number[] | null }>(),
+        supabase.from("company_settings").select("weekly_off_days").eq("id", 1).single<{ weekly_off_days: number[] }>(),
+      ]);
+      const effective = [...(emp?.weekly_off_days ?? cs?.weekly_off_days ?? [])].sort().join(",");
+      if (off.join(",") !== effective) {
+        check(await supabase.from("employees").update({ weekly_off_days: off }).eq("id", employee_id));
+      }
       const days: string[] = [];
       for (const c of choices) {
+        if (c === "off") { days.push(""); continue; }
         if (typeof c === "string") { days.push(c); continue; }
-        const { data: found } = await supabase.from("shifts").select("id").eq("is_custom", true)
-          .eq("start_time", c.start).eq("end_time", c.end).limit(1).maybeSingle<{ id: string }>();
-        if (found) { days.push(found.id); continue; }
-        const { data: made } = check(await supabase.from("shifts").insert({
-          name: `Custom ${label12(c.start)} – ${label12(c.end)}`, start_time: c.start, end_time: c.end,
-          grace_minutes: 15, is_default: false, is_active: true, is_custom: true,
-        }).select("id").single());
-        days.push((made as { id: string }).id);
+        days.push(await findOrCreateCustomShift(supabase, c.start, c.end));
       }
       const set = days.map((shift_id, weekday) => ({ employee_id, weekday, shift_id })).filter((d) => d.shift_id);
       const clear = days.map((s, weekday) => (s ? -1 : weekday)).filter((w) => w >= 0);
