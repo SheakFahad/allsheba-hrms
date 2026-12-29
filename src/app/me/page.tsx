@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { addDays, formatDate, formatDuration, formatTime12, weekdayName } from "@/lib/time";
 import type { Attendance } from "@/lib/types";
 import { SelfCheck, type SelfContext } from "./self-check";
+import { LocationShareCard, type FieldPing } from "./location-share";
 
 export const metadata: Metadata = { title: "Check In / Check Out" };
 
@@ -26,11 +27,15 @@ export default async function EmployeeHome() {
   }
   const ctx = data as SelfContext;
   // Own records only (row-level security).
-  const { data: recent } = await supabase
-    .from("attendance")
-    .select("id, attendance_date, actual_in, actual_out, status, late_minutes, work_minutes, entry_method")
-    .gte("attendance_date", addDays(ctx.today, -13))
-    .order("attendance_date", { ascending: false });
+  const [{ data: recent }, { data: field }] = await Promise.all([
+    supabase
+      .from("attendance")
+      .select("id, attendance_date, actual_in, actual_out, status, late_minutes, work_minutes, entry_method")
+      .gte("attendance_date", addDays(ctx.today, -13))
+      .order("attendance_date", { ascending: false }),
+    supabase.rpc("my_field_location_status"),
+  ]);
+  const fieldStatus = (field ?? { enabled: false, recent: [] }) as { enabled: boolean; recent: FieldPing[] };
   const rows = (recent ?? []) as Pick<Attendance, "id" | "attendance_date" | "actual_in" | "actual_out" | "status" | "late_minutes" | "work_minutes" | "entry_method">[];
 
   return (
@@ -40,6 +45,7 @@ export default async function EmployeeHome() {
         description={`${weekdayName(ctx.today)}, ${formatDate(ctx.today)} · ${ctx.employee.code}${ctx.employee.department ? ` · ${ctx.employee.department}` : ""}`}
       />
       <SelfCheck ctx={ctx} />
+      {fieldStatus.enabled && <LocationShareCard recent={fieldStatus.recent} timezone={ctx.timezone} />}
       <Card className="mt-5 gap-0 pb-0">
         <CardHeader className="border-b pb-4"><CardTitle>Last 14 days</CardTitle></CardHeader>
         {rows.length === 0 ? (

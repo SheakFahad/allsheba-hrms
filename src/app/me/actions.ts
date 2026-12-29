@@ -56,3 +56,25 @@ export async function selfAttendance(input: unknown) {
     return result;
   });
 }
+
+/** "Send live location": one reading sent by the employee (only if the admin enabled it). Not attendance. */
+export async function shareFieldLocation(input: unknown) {
+  return runAction(
+    z.object({
+      latitude: z.number().min(-90).max(90),
+      longitude: z.number().min(-180).max(180),
+      accuracy: z.number().min(0).max(100000),
+      note: z.string().trim().max(200).optional(),
+    }),
+    input,
+    async (v) => {
+      await assertRole("employee");
+      const supabase = await createClient();
+      const { data } = check(await supabase.rpc("share_field_location", {
+        p_lat: v.latitude, p_lng: v.longitude, p_accuracy: v.accuracy, p_note: v.note || null,
+      }));
+      revalidatePath("/admin/attendance/locations");
+      return data as { ok: boolean; time: string; accuracy_m: number };
+    },
+  );
+}

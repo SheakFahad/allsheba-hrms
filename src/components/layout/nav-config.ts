@@ -1,7 +1,7 @@
 import {
   BarChart3, Building2, CalendarCheck2, CalendarDays, CalendarRange, ClipboardList, ClockAlert,
   FileClock, History, LayoutDashboard, Printer, ScrollText, Settings, UserCog, Users, Wallet,
-  PlaneTakeoff, MapPin, MapPinned, Banknote, Receipt, PieChart, UserRound, UsersRound, type LucideIcon,
+  PlaneTakeoff, MapPin, MapPinned, Banknote, Receipt, PieChart, UserRound, UsersRound, Navigation, type LucideIcon,
 } from "lucide-react";
 import type { AppRole } from "@/lib/types";
 
@@ -33,6 +33,7 @@ export const NAV: Record<AppRole, NavGroup[]> = {
         { href: "/admin/attendance/history", label: "Attendance History", icon: History },
         { href: "/admin/attendance/corrections", label: "Corrections", icon: FileClock },
         { href: "/admin/attendance/gps", label: "GPS Check-ins", icon: MapPinned },
+        { href: "/admin/attendance/locations", label: "Field Locations", icon: Navigation },
         { href: "/admin/leave", label: "Leave Management", icon: PlaneTakeoff },
         { href: "/admin/holidays", label: "Holidays & Shifts", icon: CalendarDays },
       ],

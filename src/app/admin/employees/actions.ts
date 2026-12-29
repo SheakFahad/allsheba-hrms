@@ -189,3 +189,15 @@ export async function saveWeeklyShifts(input: unknown) {
     },
   );
 }
+
+/** Allow / stop "Send live location" for one employee. */
+export async function setFieldLocation(input: unknown) {
+  return runAction(z.object({ employee_id: uuid, enabled: z.boolean() }), input, async ({ employee_id, enabled }) => {
+    await assertRole("admin");
+    const supabase = await createClient();
+    check(await supabase.from("employees").update({ field_location_enabled: enabled }).eq("id", employee_id));
+    revalidatePath(`/admin/employees/${employee_id}`);
+    revalidatePath("/admin/attendance/locations");
+    return { ok: true as const, message: enabled ? "Live location sharing turned on" : "Live location sharing turned off" };
+  });
+}

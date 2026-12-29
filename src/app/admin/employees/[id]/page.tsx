@@ -18,6 +18,7 @@ import { requirePageRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { EMPLOYEE_SELECT, getLeaveTypes, getSettings, getShifts } from "@/lib/data";
 import { WeeklyShiftsCard } from "./weekly-shifts";
+import { FieldLocationCard } from "./field-location-switch";
 import { attendanceAnalytics, fetchAttendance } from "@/lib/attendance-data";
 import { EMPLOYMENT_TYPE_LABELS, WEEKDAY_LABELS } from "@/lib/constants";
 import { formatBytes, formatMoney, publicStorageUrl } from "@/lib/format";
@@ -227,6 +228,7 @@ async function Overview({ emp, current, id, range, today, companyWeeklyOff }: {
           weeklyOff={emp.weekly_off_days ?? companyWeeklyOff}
         />
       )}
+      {!emp.archived_at && <FieldLocationCard employeeId={id} enabled={!!emp.field_location_enabled} />}
       <div>
         <h2 className="mb-3 text-sm font-semibold">This month ({formatDate(range.from)} – {formatDate(range.to < today ? range.to : today)})</h2>
         <AttendanceSummaryCards summary={summary} />

@@ -996,3 +996,44 @@ describe("custom day time in the weekly schedule", () => {
     });
   });
 });
+
+describe("send live location (selected employees, outside the office)", () => {
+  let emp = "";
+  let user = "";
+  const send = (note: string | null = "Client office") =>
+    db.query<{ r: Record<string, unknown> }>("select public.share_field_location(23.8103, 90.4125, 25, $1) as r", [note]).then((x) => x.rows[0].r);
+  beforeAll(async () => {
+    await asUser(db, admin, async () => {
+      emp = (await db.query<{ id: string }>("insert into employees (full_name, joining_date) values ('Field Person', current_date - 90) returning id")).rows[0].id;
+    });
+    user = (await db.query<{ id: string }>("insert into auth.users (email) values ('field@hrms.local') returning id")).rows[0].id;
+    await db.query("insert into profiles (id, username, full_name, role, employee_id, must_change_password) values ($1, 'field', 'Field Person', 'employee', $2, false)", [user, emp]);
+  });
+
+  it("is refused until the admin enables it for that employee", async () => {
+    await asUser(db, user, async () => {
+      await expect(send()).rejects.toThrow(/not enabled/);
+      const st = (await db.query<{ s: { enabled: boolean } }>("select public.my_field_location_status() as s")).rows[0].s;
+      expect(st.enabled).toBe(false);
+    });
+  });
+
+  it("records the location with time and note once enabled; admin and the employee can see it", async () => {
+    await asUser(db, admin, async () => {
+      await db.query("update employees set field_location_enabled = true where id = $1", [emp]);
+    });
+    await asUser(db, user, async () => {
+      expect(await send()).toMatchObject({ ok: true });
+      await expect(send()).rejects.toThrow(/just sent/);
+      expect((await db.query("select * from field_location_pings")).rows.length).toBe(1);
+      await expect(db.query("insert into field_location_pings (employee_id, latitude, longitude, accuracy_m) values ($1, 1, 1, 1)", [emp])).rejects.toThrow();
+    });
+    await asUser(db, admin, async () => {
+      const r = await db.query<{ note: string; user_id: string }>("select note, user_id from field_location_pings where employee_id = $1", [emp]);
+      expect(r.rows[0]).toMatchObject({ note: "Client office", user_id: user });
+    });
+    await asUser(db, entry, async () => {
+      expect((await db.query("select * from field_location_pings")).rows.length).toBe(0);
+    });
+  });
+});

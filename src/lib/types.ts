@@ -130,6 +130,8 @@ export interface Employee {
   designations?: { name: string } | null;
   shifts?: { name: string; start_time: string; end_time: string } | null;
   employee_weekly_shifts?: { weekday: number; shift_id: string }[] | null;
+  /** "Send live location" allowed for this employee. */
+  field_location_enabled?: boolean;
 }
 
 export interface EmployeePersonal {
