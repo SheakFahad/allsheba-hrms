@@ -89,14 +89,18 @@ async function main() {
     for (const [t, old] of Object.entries(before.tables)) {
       const now = backup.tables[t];
       if (!now) { console.log(`  ✖ ${t}: table missing`); problems++; continue; }
-      const key = (r: Record<string, unknown>) => JSON.stringify(r.id ?? r.employee_id ?? r);
-      const current = new Map(now.data.map((r) => [key(r), JSON.stringify(r)]));
+      // Row identity: id, else the composite key columns (e.g. employee_id + weekday).
+      const key = (r: Record<string, unknown>) =>
+        JSON.stringify(r.id ?? [r.employee_id, r.weekday, r.leave_type_id, r.year, r.name]);
+      const current = new Map(now.data.map((r) => [key(r), r]));
       let changed = 0;
       let missing = 0;
       for (const r of old.data) {
         const c = current.get(key(r));
-        if (c === undefined) missing++;
-        else if (c !== JSON.stringify(r) && !/^(profiles|company_settings|app_migrations)$/.test(t)) changed++;
+        if (c === undefined) { missing++; continue; }
+        if (/^(profiles|company_settings|app_migrations)$/.test(t)) continue;
+        // Only the columns that existed before count: a new column added by a migration is not a change.
+        if (Object.keys(r).some((k) => JSON.stringify(r[k]) !== JSON.stringify(c[k]))) changed++;
       }
       const added = now.rows - (old.rows - missing);
       const ok = missing === 0 && changed === 0;
